@@ -52,12 +52,12 @@ services:
       retries: 10
 
   backend-a:
-    build: .
+    build: ../Backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3000"
     env_file:
-      - .env
+      - ../Backend/.env
     environment:
       PORT: "3000"
       PGHOST: postgres-primary
@@ -74,12 +74,12 @@ services:
       
 
   backend-b:
-    build: .
+    build: ../Backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:3002:3000"
     env_file:
-      - .env
+      - ../Backend/.env
     environment:
       PORT: "3000"
       PGHOST: postgres-primary
