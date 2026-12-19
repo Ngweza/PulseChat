@@ -10,7 +10,9 @@ import org.json.JSONObject
 
 data class LoginResult(
     val token: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val userId: String? = null,
+    val username: String? = null
 )
 
 object AuthApi {
@@ -19,7 +21,11 @@ object AuthApi {
 
     private val client = OkHttpClient()
 
-    suspend fun login(
+    suspend fun login(username: String, password: String) = authenticate("login", username, password)
+
+    suspend fun register(username: String, password: String) = authenticate("register", username, password)
+
+    private suspend fun authenticate(endpoint: String, 
         username: String,
         password: String
     ): LoginResult = withContext(Dispatchers.IO) {
@@ -35,7 +41,7 @@ object AuthApi {
             )
 
             val request = Request.Builder()
-                .url("$BASE_URL/api/auth/login")
+                .url("$BASE_URL/api/auth/$endpoint")
                 .post(body)
                 .build()
 
@@ -48,14 +54,14 @@ object AuthApi {
                     val token = responseJson.optString("token")
 
                     if (token.isNotBlank()) {
-                        LoginResult(token = token)
+                        LoginResult(token = token, userId = responseJson.getJSONObject("user").getString("id"), username = responseJson.getJSONObject("user").getString("username"))
                     } else {
                         LoginResult(error = "O servidor não devolveu um token.")
                     }
                 } else {
                     LoginResult(
                         error = responseJson.optString(
-                            "message",
+                            "error",
                             "Erro de autenticação: ${response.code}"
                         )
                     )

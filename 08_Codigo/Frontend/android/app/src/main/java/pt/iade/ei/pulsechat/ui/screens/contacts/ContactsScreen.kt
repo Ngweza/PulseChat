@@ -24,7 +24,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pt.iade.ei.pulsechat.data.models.Contact
-import pt.iade.ei.pulsechat.data.models.SampleData
+import pt.iade.ei.pulsechat.data.network.UsersApi
+import pt.iade.ei.pulsechat.data.network.ConversationsApi
+import pt.iade.ei.pulsechat.data.network.PulseSocketManager
+import pt.iade.ei.pulsechat.data.network.SessionManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import pt.iade.ei.pulsechat.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,18 +40,180 @@ fun ContactsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var contacts by remember { mutableStateOf(SampleData.sampleContacts) }
+    var contacts by remember { mutableStateOf(emptyList<Contact>()) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf(emptyList<Contact>()) }
+    var isSearching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
 
-    val filteredContacts = remember(searchQuery, contacts) {
-        if (searchQuery.isBlank()) {
-            contacts
-        } else {
-            contacts.filter {
-                it.name.contains(searchQuery, ignoreCase = true) ||
-                        it.username.contains(searchQuery, ignoreCase = true)
+    var sentRequests by remember { mutableStateOf(emptyList<pt.iade.ei.pulsechat.data.models.ConversationRequest>()) }
+    var receivedRequests by remember { mutableStateOf(emptyList<pt.iade.ei.pulsechat.data.models.ConversationRequest>()) }
+    var processingRequest by remember { mutableStateOf(false) }
+    var requestError by remember { mutableStateOf<String?>(null) }
+    var selectedUser by remember { mutableStateOf<Contact?>(null) }
+    var showReceivedRequests by remember { mutableStateOf(false) }
+    val requestScope = rememberCoroutineScope()
+
+    val token = SessionManager.token
+    var conversationRefresh by remember { mutableStateOf(0) }
+
+    LaunchedEffect(token) {
+        PulseSocketManager.client.conversationEvents.collect { (eventToken, _, _) ->
+            if (token != null && eventToken == token && SessionManager.token == token) {
+                conversationRefresh++
             }
         }
+    }
+
+    LaunchedEffect(token) {
+        PulseSocketManager.client.connectionStatus.collect { status ->
+            if (token != null && SessionManager.token == token && status == pt.iade.ei.pulsechat.data.network.ConnectionStatus.CONNECTED) {
+                conversationRefresh++
+            }
+        }
+    }
+
+    LaunchedEffect(searchQuery, token) {
+        searchResults = emptyList()
+        searchError = null
+        isSearching = false
+        val query = searchQuery.trim()
+        if (query.length !in 3..50 || token == null) return@LaunchedEffect
+        isSearching = true
+        delay(400)
+        val result = UsersApi.searchUsers(query)
+        if (SessionManager.token == token && searchQuery.trim() == query) {
+            searchResults = result.getOrDefault(emptyList())
+            searchError = if (result.isFailure) "Erro ao pesquisar utilizadores." else null
+            isSearching = false
+        }
+    }
+
+    LaunchedEffect(token, conversationRefresh) {
+        if (token == null) {
+            contacts = emptyList()
+            return@LaunchedEffect
+        }
+        val result = ConversationsApi.getContacts()
+        if (SessionManager.token == token) {
+            result.onSuccess { contacts = it }
+            if (result.isFailure) {
+                android.util.Log.e("ContactsScreen", "Erro ao carregar contactos", result.exceptionOrNull())
+            }
+        }
+    }
+
+    LaunchedEffect(token, conversationRefresh) {
+        if (token == null) return@LaunchedEffect
+        val sent = ConversationsApi.getSentRequests()
+        val received = ConversationsApi.getReceivedRequests()
+        if (SessionManager.token == token) {
+            sent.onSuccess { sentRequests = it }
+            received.onSuccess { receivedRequests = it }
+            if (sent.isFailure || received.isFailure) requestError = "Erro ao carregar pedidos de conversa."
+        }
+    }
+
+    fun sendConversationRequest(contact: Contact) {
+        if (processingRequest || token == null) return
+        processingRequest = true
+        requestError = null
+        requestScope.launch {
+            try {
+                val result = ConversationsApi.sendRequest(contact.id)
+                if (SessionManager.token == token) {
+                    result.onSuccess { sentRequests = listOf(it) + sentRequests.filterNot { request -> request.id == it.id } }
+                    result.onFailure { requestError = it.message ?: "Erro ao enviar pedido." }
+                    selectedUser = null
+                }
+            } finally {
+                processingRequest = false
+            }
+        }
+    }
+
+    fun acceptConversationRequest(request: pt.iade.ei.pulsechat.data.models.ConversationRequest) {
+        if (processingRequest || token == null) return
+        processingRequest = true
+        requestError = null
+        requestScope.launch {
+            try {
+                val result = ConversationsApi.acceptRequest(request.id)
+                if (SessionManager.token == token) {
+                    result.onSuccess { roomId ->
+                        receivedRequests = receivedRequests.filterNot { it.id == request.id }
+                        val username = request.senderUsername ?: "Contacto"
+                        val contact = Contact(id = request.senderId, name = username, username = username, roomId = roomId)
+                        contacts = contacts.filterNot { it.id == contact.id } + contact
+                        showReceivedRequests = false
+                        onContactSelected(contact)
+                    }
+                    result.onFailure { requestError = it.message ?: "Erro ao aceitar pedido." }
+                }
+            } finally {
+                processingRequest = false
+            }
+        }
+    }
+
+    fun rejectConversationRequest(request: pt.iade.ei.pulsechat.data.models.ConversationRequest) {
+        if (processingRequest || token == null) return
+        processingRequest = true
+        requestError = null
+        requestScope.launch {
+            try {
+                val result = ConversationsApi.rejectRequest(request.id)
+                if (SessionManager.token == token) {
+                    result.onSuccess { receivedRequests = receivedRequests.filterNot { it.id == request.id } }
+                    result.onFailure { requestError = it.message ?: "Erro ao rejeitar pedido." }
+                }
+            } finally {
+                processingRequest = false
+            }
+        }
+    }
+
+    val filteredContacts = if (searchQuery.isBlank()) contacts else searchResults
+
+    selectedUser?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { if (!processingRequest) selectedUser = null },
+            title = { Text("Pedido de conversa") },
+            text = { Text("Pretendes enviar um pedido de conversa a ${contact.username}?") },
+            confirmButton = {
+                TextButton(enabled = !processingRequest, onClick = { sendConversationRequest(contact) }) {
+                    Text(if (processingRequest) "A enviar..." else "Enviar pedido", color = RoyalBlue)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !processingRequest, onClick = { selectedUser = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (showReceivedRequests) {
+        AlertDialog(
+            onDismissRequest = { if (!processingRequest) showReceivedRequests = false },
+            title = { Text("Pedidos recebidos") },
+            text = {
+                val pending = receivedRequests.filter { it.status == "pending" }
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    if (pending.isEmpty()) item { Text("Nao tens pedidos pendentes.") }
+                    items(pending, key = { it.id }) { request ->
+                        Text(request.senderUsername ?: "Utilizador", fontWeight = FontWeight.Bold)
+                        Row {
+                            TextButton(enabled = !processingRequest, onClick = { acceptConversationRequest(request) }) { Text("Aceitar", color = RoyalBlue) }
+                            TextButton(enabled = !processingRequest, onClick = { rejectConversationRequest(request) }) { Text("Rejeitar", color = MaterialTheme.colorScheme.error) }
+                        }
+                        HorizontalDivider()
+                    }
+                    requestError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+                }
+            },
+            confirmButton = { TextButton(enabled = !processingRequest, onClick = { showReceivedRequests = false }) { Text("Fechar") } }
+        )
     }
 
     Scaffold(
@@ -81,6 +248,15 @@ fun ContactsScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp)
         ) {
+            requestError?.let { error ->
+                Text(text = error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+                TextButton(onClick = { requestError = null }) { Text("Fechar") }
+            }
+
+            OutlinedButton(onClick = { showReceivedRequests = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Pedidos recebidos (${receivedRequests.count { it.status == "pending" }})", color = RoyalBlue)
+            }
+
             // Barra de pesquisa
             OutlinedTextField(
                 value = searchQuery,
@@ -229,7 +405,13 @@ fun ContactsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nenhum contacto encontrado",
+                        text = when {
+                        isSearching -> "A pesquisar utilizadores..."
+                        searchError != null -> searchError.orEmpty()
+                        searchQuery.isBlank() -> "Ainda nao tens contactos"
+                        searchQuery.trim().length !in 3..50 -> "Introduz entre 3 e 50 caracteres"
+                        else -> "Nenhum utilizador encontrado"
+                    },
                         fontSize = 14.sp,
                         color = Color(0xFF64748B)
                     )
@@ -241,8 +423,17 @@ fun ContactsScreen(
                 ) {
                     items(filteredContacts, key = { it.id }) { contact ->
                         ContactRow(
-                            contact = contact,
-                            onClick = { onContactSelected(contact) }
+                            contact = if (searchQuery.isBlank()) contact else contact.copy(statusMessage = when {
+                                contacts.any { it.id == contact.id } -> "Abrir conversa"
+                                sentRequests.any { it.receiverId == contact.id && it.status == "pending" } -> "Pedido enviado"
+                                receivedRequests.any { it.senderId == contact.id && it.status == "pending" } -> "Pedido recebido"
+                                else -> "Enviar pedido"
+                            }),
+                            onClick = {
+                                val existing = contacts.firstOrNull { it.id == contact.id }
+                                if (existing != null) onContactSelected(existing)
+                                else if (!processingRequest && sentRequests.none { it.receiverId == contact.id && it.status == "pending" } && receivedRequests.none { it.senderId == contact.id && it.status == "pending" }) selectedUser = contact
+                            }
                         )
                     }
                 }

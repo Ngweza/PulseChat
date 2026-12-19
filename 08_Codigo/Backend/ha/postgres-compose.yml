@@ -1,0 +1,57 @@
+services:
+  pg17a:
+    image: pulsechat-spilo:17.12
+    container_name: pulsechat-ha-test-pg17a
+    hostname: pg17a
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PG_CONNECT_ADDRESS: pg17a:5432
+      RESTAPI_CONNECT_ADDRESS: pg17a:8008
+      SPILO_PROVIDER: local
+      SCOPE: pulsechat-ha-auto-test
+      ETCD3_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379"
+      PGPORT: "5432"
+      APIPORT: "8008"
+    ports:
+      - "127.0.0.1:15437:5432"
+    volumes:
+      - pg17a-data:/home/postgres/pgdata
+    networks:
+      - pulsechat-ha-test-net
+    stop_grace_period: 60s
+
+  pg17b:
+    image: pulsechat-spilo:17.12
+    container_name: pulsechat-ha-test-pg17b
+    hostname: pg17b
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PG_CONNECT_ADDRESS: pg17b:5432
+      RESTAPI_CONNECT_ADDRESS: pg17b:8008
+      SPILO_PROVIDER: local
+      SCOPE: pulsechat-ha-auto-test
+      ETCD3_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379"
+      PGPORT: "5432"
+      APIPORT: "8008"
+    ports:
+      - "127.0.0.1:15438:5432"
+    volumes:
+      - pg17b-data:/home/postgres/pgdata
+    networks:
+      - pulsechat-ha-test-net
+    stop_grace_period: 60s
+
+volumes:
+  pg17a-data:
+    name: pulsechat-ha-test-pg17a-data
+  pg17b-data:
+    name: pulsechat-ha-test-pg17b-data
+
+networks:
+  pulsechat-ha-test-net:
+    external: true
+    name: pulsechat-ha-test-net

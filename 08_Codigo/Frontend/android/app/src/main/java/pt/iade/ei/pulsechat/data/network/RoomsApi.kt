@@ -11,7 +11,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class RoomInfo(
     val id: String,
     val name: String,
-    val role: String
+    val role: String,
+    val isGroup: Boolean = true,
+    val contactId: String? = null,
+    val contactUsername: String? = null
 )
 
 object RoomsApi {
@@ -54,7 +57,10 @@ object RoomsApi {
                         RoomInfo(
                             id = room.getString("id"),
                             name = room.getString("name"),
-                            role = room.optString("role", "")
+                            role = room.optString("role", ""),
+                            isGroup = room.optBoolean("is_group", true),
+                            contactId = if (room.isNull("contact_id")) null else room.getString("contact_id"),
+                            contactUsername = if (room.isNull("contact_username")) null else room.getString("contact_username")
                         )
                     }
 

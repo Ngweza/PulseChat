@@ -1,5 +1,6 @@
 package pt.iade.ei.pulsechat.ui.screens.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pt.iade.ei.pulsechat.data.models.SampleData
+import pt.iade.ei.pulsechat.data.network.SessionManager
 import pt.iade.ei.pulsechat.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,7 +38,7 @@ fun ProfileSettingsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val user = SampleData.currentUser
+    val user = SessionManager.currentUser
     var notificationsEnabled by remember { mutableStateOf(true) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
@@ -49,7 +50,7 @@ fun ProfileSettingsScreen(
                         text = "Perfil",
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
-                        color = Color(0xFF0F172A)
+                        color = Slate900
                     )
                 },
                 navigationIcon = {
@@ -57,14 +58,14 @@ fun ProfileSettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Voltar",
-                            tint = Color(0xFF0F172A)
+                            tint = Slate900
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = PureWhite)
             )
         },
-        containerColor = SoftGraySurface,
+        containerColor = LightBg,
         modifier = modifier
     ) { paddingValues ->
         Column(
@@ -79,6 +80,7 @@ fun ProfileSettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Slate200),
                 colors = CardDefaults.cardColors(containerColor = PureWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
@@ -109,13 +111,13 @@ fun ProfileSettingsScreen(
                         text = user.fullName,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
+                        color = Slate900
                     )
 
                     Text(
                         text = "@${user.username} • ${user.email}",
                         fontSize = 13.sp,
-                        color = Color(0xFF64748B),
+                        color = Slate500,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -128,7 +130,7 @@ fun ProfileSettingsScreen(
                 text = "CONTA",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF94A3B8),
+                color = Slate400,
                 modifier = Modifier
                     .align(Alignment.Start)
                     .padding(start = 4.dp, bottom = 6.dp)
@@ -137,6 +139,7 @@ fun ProfileSettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Slate200),
                 colors = CardDefaults.cardColors(containerColor = PureWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
@@ -146,7 +149,7 @@ fun ProfileSettingsScreen(
                         title = "Editar perfil",
                         onClick = { }
                     )
-                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                    HorizontalDivider(color = Slate200, thickness = 1.dp)
                     SettingsItem(
                         icon = Icons.Default.Lock,
                         title = "Alterar palavra-passe",
@@ -162,7 +165,7 @@ fun ProfileSettingsScreen(
                 text = "PREFERÊNCIAS",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF94A3B8),
+                color = Slate400,
                 modifier = Modifier
                     .align(Alignment.Start)
                     .padding(start = 4.dp, bottom = 6.dp)
@@ -171,6 +174,7 @@ fun ProfileSettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Slate200),
                 colors = CardDefaults.cardColors(containerColor = PureWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
@@ -181,13 +185,13 @@ fun ProfileSettingsScreen(
                         checked = notificationsEnabled,
                         onCheckedChange = { notificationsEnabled = it }
                     )
-                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                    HorizontalDivider(color = Slate200, thickness = 1.dp)
                     SettingsItem(
                         icon = Icons.Default.Security,
                         title = "Privacidade",
                         onClick = { }
                     )
-                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                    HorizontalDivider(color = Slate200, thickness = 1.dp)
                     SettingsItem(
                         icon = Icons.Default.Info,
                         title = "Sobre o PulseChat (v1.0)",
@@ -205,6 +209,7 @@ fun ProfileSettingsScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { showLogoutDialog = true },
                 colors = CardDefaults.cardColors(containerColor = PureWhite),
+                border = BorderStroke(1.dp, Slate200),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Row(
@@ -281,13 +286,13 @@ fun SettingsItem(
             text = title,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF0F172A),
+            color = Slate900,
             modifier = Modifier.weight(1f)
         )
         Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = Color(0xFFCBD5E1),
+            tint = Slate300,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -317,7 +322,7 @@ fun SettingsSwitchItem(
             text = title,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF0F172A),
+            color = Slate900,
             modifier = Modifier.weight(1f)
         )
         Switch(

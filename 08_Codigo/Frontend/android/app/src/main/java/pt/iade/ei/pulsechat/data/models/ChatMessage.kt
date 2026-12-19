@@ -1,5 +1,21 @@
 package pt.iade.ei.pulsechat.data.models
 
+enum class AttachmentType {
+    IMAGE,
+    VIDEO,
+    DOCUMENT,
+    CAMERA
+}
+
+data class MessageAttachment(
+    val id: String,
+    val type: AttachmentType,
+    val fileName: String,
+    val fileSize: String,
+    val url: String? = null,
+    val duration: String? = null,
+    val localUri: String? = null
+)
 
 data class ChatMessage(
     val id: String,
@@ -8,10 +24,12 @@ data class ChatMessage(
     val senderName: String,
     val content: String,
     val timestamp: Long,
-    val moderationStatus: ModerationStatus,
-    val sequenceNumber: Long,
-    val deliveryStatus: DeliveryStatus,
-    val integrityHash: String? = null
+    val sequenceNumber: Long = 0L,
+    val deliveryStatus: DeliveryStatus = DeliveryStatus.ENVIADA,
+    val integrityHash: String? = null,
+    val attachment: MessageAttachment? = null,
+    val sharedUrl: String? = null,
+    val isBot: Boolean = false
 )
 
 enum class DeliveryStatus {
@@ -21,12 +39,4 @@ enum class DeliveryStatus {
     ENTREGUE,
     LIDA,
     FALHOU
-}
-
-enum class ModerationStatus {
-    ACCEPTED,
-    PENDING,
-    REJECTED,
-    BLOCKED,
-    FLAGGED
 }

@@ -1,5 +1,4 @@
 package pt.iade.ei.pulsechat.data.models
-import pt.iade.ei.pulsechat.data.models.GroupDetails
 
 object SampleData {
 
@@ -18,7 +17,6 @@ object SampleData {
             senderName = "Ana",
             content = "Olá! Como estás?",
             timestamp = System.currentTimeMillis() - 120000,
-            moderationStatus = ModerationStatus.ACCEPTED,
             sequenceNumber = 1L,
             deliveryStatus = DeliveryStatus.ENTREGUE
         ),
@@ -29,7 +27,6 @@ object SampleData {
             senderName = "Utilizador",
             content = "Estou bem, obrigado!",
             timestamp = System.currentTimeMillis() - 60000,
-            moderationStatus = ModerationStatus.ACCEPTED,
             sequenceNumber = 2L,
             deliveryStatus = DeliveryStatus.ENVIADA
         )

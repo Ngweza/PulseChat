@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+.test-token
+node_modules/
+.DS_Store
+src/app.js.save
+
+.replicator.pgpass
+
+# Backups e ambiente local de alta disponibilidade
+/backups/
+/patroni-lab/
+
+# Credenciais privadas
+.env
+.env.*
+!.env.example
+*.pgpass

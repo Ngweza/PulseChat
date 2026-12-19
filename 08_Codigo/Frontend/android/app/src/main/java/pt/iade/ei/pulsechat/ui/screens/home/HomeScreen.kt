@@ -1,7 +1,10 @@
 package pt.iade.ei.pulsechat.ui.screens.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,13 +12,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import pt.iade.ei.pulsechat.data.network.RoomsApi
 import pt.iade.ei.pulsechat.data.network.ConnectionStatus
@@ -26,12 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import pt.iade.ei.pulsechat.data.network.PulseSocketManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pt.iade.ei.pulsechat.data.models.Conversation
+import pt.iade.ei.pulsechat.data.network.PulseSocketManager
+import pt.iade.ei.pulsechat.data.repository.ChatRepository
 import pt.iade.ei.pulsechat.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,56 +43,39 @@ fun HomeScreen(
     onConversationSelected: (Conversation) -> Unit,
     onNavigateToContacts: () -> Unit,
     onNavigateToProfile: () -> Unit,
+    onNavigateToSearch: () -> Unit = {},
+    onNavigateToArchived: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val socketClient = PulseSocketManager.client
 
-    val connectionStatus by
-    socketClient.connectionStatus.collectAsState()
+    val connectionStatus by socketClient.connectionStatus.collectAsState()
 
-    val serverInstance by
-    socketClient.serverInstance.collectAsState()
+    val conversationsState by ChatRepository.conversations.collectAsState()
+
+    val activeConversations = remember(conversationsState) {
+        conversationsState.filter { !it.isArchived }
+    }
+
+    val archivedCount = remember(conversationsState) {
+        conversationsState.count { it.isArchived }
+    }
 
     LaunchedEffect(Unit) {
         socketClient.connect()
-    }
-    var conversations by remember {
-        mutableStateOf<List<Conversation>>(emptyList())
-    }
-    LaunchedEffect(Unit) {
-        val result = RoomsApi.getRooms()
-
-        result.onSuccess { rooms ->
-            conversations = rooms.map { room ->
-                Conversation(
-                    id = room.id,
-                    targetId = room.id,
-                    title = room.name,
-                    lastMessage = "",
-                    lastMessageTime = "",
-                    unreadCount = 0,
-                    isGroup = true
-                )
-            }
+        ChatRepository.refreshRooms().onFailure { error ->
+            android.util.Log.e("HomeScreen", "Erro ao carregar salas", error)
         }
     }
-    var searchQuery by remember { mutableStateOf("") }
+
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
     var createGroupError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val filteredConversations = remember(searchQuery, conversations) {
-        if (searchQuery.isBlank()) {
-            conversations
-        } else {
-            conversations.filter {
-                it.title.contains(searchQuery, ignoreCase = true) ||
-                        it.lastMessage.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
+    var selectedConversationForMenu by remember { mutableStateOf<Conversation?>(null) }
 
     Scaffold(
         topBar = {
@@ -100,40 +86,32 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(end = 12.dp)
+                            .padding(end = 4.dp)
                     ) {
                         Text(
                             text = "Mensagens",
                             fontWeight = FontWeight.Bold,
                             fontSize = 24.sp,
-                            color = Color(0xFF0F172A)
+                            color = Slate900
                         )
 
-                        // Indicador de estado "Online"
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(OnlineGreen)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when (connectionStatus) {
-                                    ConnectionStatus.CONNECTED -> serverInstance ?: "Ligado"
-                                    ConnectionStatus.RECONNECTING -> "A reconectar..."
-                                    ConnectionStatus.OFFLINE -> "Offline"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnlineGreen
-                            )
-                        }
+
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PureWhite)
+                actions = {
+                    IconButton(onClick = onNavigateToSearch) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Pesquisar",
+                            tint = RoyalBlue,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = LightBg)
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Surface(
                 color = PureWhite,
@@ -141,7 +119,7 @@ fun HomeScreen(
                 shadowElevation = 8.dp
             ) {
                 Column {
-                    HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 1.dp)
+                    HorizontalDivider(color = Slate200, thickness = 1.dp)
                     NavigationBar(
                         containerColor = PureWhite,
                         tonalElevation = 0.dp
@@ -190,7 +168,7 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = {
                     newGroupName = ""
                     createGroupError = null
@@ -198,16 +176,24 @@ fun HomeScreen(
                 },
                 containerColor = RoyalBlue,
                 contentColor = Color.White,
-                shape = CircleShape
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Criar grupo",
-                    modifier = Modifier.size(28.dp)
-                )
-            }
+                shape = CircleShape,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Nova Conversa",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            )
         },
-        containerColor = PureWhite,
+        containerColor = LightBg,
         modifier = modifier
     ) { paddingValues ->
         Column(
@@ -216,73 +202,172 @@ fun HomeScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp)
         ) {
-            // Barra de pesquisa arredondada (24.dp, fundo #F3F4F6, ícone de lupa)
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = {
-                    Text(
-                        text = "Pesquisar conversas...",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 14.sp
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = Color(0xFF64748B)
-                    )
-                },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SoftGraySurface,
-                    unfocusedContainerColor = SoftGraySurface,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent
-                ),
+            // Barra de pesquisa arredondada (CircleShape) no topo com ícone de lupa
+            Surface(
+                shape = CircleShape,
+                color = PureWhite,
+                border = BorderStroke(1.dp, Slate200),
+                shadowElevation = 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                shape = RoundedCornerShape(24.dp)
-            )
-
-            // Lista de conversas recentes (LazyColumn)
-            if (filteredConversations.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
+                    .padding(vertical = 10.dp)
+                    .clip(CircleShape)
+                    .clickable { onNavigateToSearch() }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Pesquisar",
+                        tint = Slate500,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Nenhuma conversa encontrada",
-                        fontSize = 14.sp,
-                        color = Color(0xFF64748B)
+                        text = "Pesquisar conversas, @username...",
+                        color = Slate400,
+                        fontSize = 14.sp
                     )
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
-                    items(filteredConversations, key = { it.id }) { conversation ->
+            }
+
+            // Lista de conversas com Banner de Arquivadas no topo
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 88.dp)
+            ) {
+                // Banner / Item Fixo no topo: Conversas Arquivadas
+                item {
+                    Card(
+                        onClick = onNavigateToArchived,
+                        colors = CardDefaults.cardColors(containerColor = PureWhite),
+                        border = BorderStroke(1.dp, Slate200),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(RoyalBlueContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Archive,
+                                    contentDescription = "Conversas Arquivadas",
+                                    tint = RoyalBlue,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Text(
+                                text = "Conversas Arquivadas",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (archivedCount > 0) {
+                                Badge(
+                                    containerColor = RoyalBlue,
+                                    contentColor = Color.White
+                                ) {
+                                    Text(
+                                        text = "$archivedCount",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (activeConversations.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Nenhuma conversa ativa",
+                                fontSize = 14.sp,
+                                color = Slate500
+                            )
+                        }
+                    }
+                } else {
+                    items(activeConversations, key = { it.id }) { conversation ->
                         ConversationRow(
                             conversation = conversation,
-                            onClick = { onConversationSelected(conversation) }
+                            onClick = { onConversationSelected(conversation) },
+                            onLongClick = { selectedConversationForMenu = conversation },
+                            onArchive = {
+                                ChatRepository.archiveConversation(conversation.id)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Conversa arquivada")
+                                }
+                            }
                         )
                     }
                 }
             }
         }
     }
+
+    // Modal / Dropdown Menu for Long Press Archive
+    selectedConversationForMenu?.let { conversation ->
+        AlertDialog(
+            onDismissRequest = { selectedConversationForMenu = null },
+            title = { Text(conversation.title, fontWeight = FontWeight.Bold) },
+            text = { Text("O que pretende fazer com esta conversa?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        ChatRepository.archiveConversation(conversation.id)
+                        selectedConversationForMenu = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Conversa arquivada")
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Arquivar conversa", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedConversationForMenu = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     if (showCreateGroupDialog) {
         AlertDialog(
             onDismissRequest = {
                 showCreateGroupDialog = false
             },
             title = {
-                Text("Criar novo grupo")
+                Text("Criar novo grupo", fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
@@ -296,14 +381,16 @@ fun HomeScreen(
                             Text("Nome do grupo")
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     createGroupError?.let { error ->
                         Text(
                             text = error,
-                            color = Color.Red,
-                            fontSize = 12.sp
+                            color = ErrorRed,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
@@ -320,22 +407,9 @@ fun HomeScreen(
                                 )
 
                                 result.onSuccess {
-                                    val updatedRooms = RoomsApi.getRooms()
-
-                                    if (updatedRooms.isSuccess) {
-                                        conversations = updatedRooms.getOrDefault(emptyList()).map { room ->
-                                            Conversation(
-                                                id = room.id,
-                                                targetId = room.id,
-                                                title = room.name,
-                                                lastMessage = "",
-                                                lastMessageTime = "",
-                                                unreadCount = 0,
-                                                isGroup = true
-                                            )
-                                        }
+                                    ChatRepository.refreshRooms().onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.message ?: "Erro ao atualizar salas.")
                                     }
-
                                     showCreateGroupDialog = false
                                     newGroupName = ""
                                 }.onFailure { error ->
@@ -346,7 +420,7 @@ fun HomeScreen(
                         }
                     }
                 ) {
-                    Text("Criar")
+                    Text("Criar", fontWeight = FontWeight.Bold, color = RoyalBlue)
                 }
             },
             dismissButton = {
@@ -359,118 +433,167 @@ fun HomeScreen(
                 }
             }
         )
-    }}
+    }
+}
 
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationRow(
     conversation: Conversation,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    onArchive: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Row(
+    var showMenu by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        border = BorderStroke(1.dp, Slate200),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Avatar circular (52.dp) com iniciais e bolinha verde de estado online
-        Box {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (conversation.isGroup) RoyalBlueContainer else Color(0xFFE2E8F0)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (conversation.isGroup) {
-                    Icon(
-                        imageVector = Icons.Default.Group,
-                        contentDescription = null,
-                        tint = RoyalBlue,
-                        modifier = Modifier.size(26.dp)
-                    )
-                } else {
-                    Text(
-                        text = conversation.title.take(1).uppercase(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = RoyalBlueDark
-                    )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    showMenu = true
+                    onLongClick()
                 }
-            }
-
-            // Bolinha verde de estado online
-            Box(
-                modifier = Modifier
-                    .size(13.dp)
-                    .clip(CircleShape)
-                    .background(OnlineGreen)
-                    .align(Alignment.BottomEnd)
             )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        // Coluna central: Nome em negrito (16.sp) e pré-visualização da última mensagem
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = conversation.title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF0F172A),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = conversation.lastMessage,
-                fontSize = 13.sp,
-                color = Color(0xFF64748B),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Coluna direita: Hora da mensagem (12.sp) e badge azul de não lidas
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = conversation.lastMessageTime,
-                fontSize = 12.sp,
-                color = if (conversation.unreadCount > 0) RoyalBlue else Color(0xFF94A3B8),
-                fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Normal
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            if (conversation.unreadCount > 0) {
+            // Avatar circular (52.dp) com iniciais ou ícone de grupo
+            Box {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
-                        .background(RoyalBlue),
+                        .background(
+                            if (conversation.isGroup) RoyalBlueContainer else Color(0xFFE2E8F0)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "${conversation.unreadCount}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    if (conversation.isGroup) {
+                        Icon(
+                            imageVector = Icons.Default.Group,
+                            contentDescription = null,
+                            tint = RoyalBlue,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    } else {
+                        Text(
+                            text = conversation.title.take(1).uppercase(),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = RoyalBlueDark
+                        )
+                    }
                 }
-            } else {
-                Spacer(modifier = Modifier.height(20.dp))
+
+                // Bolinha verde de estado online
+                Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .clip(CircleShape)
+                        .background(OnlineGreen)
+                        .align(Alignment.BottomEnd)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            // Coluna central: Nome e pré-visualização em 1 linha
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = conversation.title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Slate900,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = conversation.lastMessage,
+                    fontSize = 13.sp,
+                    color = Slate500,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Coluna direita: Hora alinhada à direita e badge circular azul para mensagens não lidas
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = conversation.lastMessageTime,
+                    fontSize = 12.sp,
+                    color = if (conversation.unreadCount > 0) RoyalBlue else Slate400,
+                    fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Normal
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (conversation.unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(RoyalBlue),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${conversation.unreadCount}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Mais opções",
+                                tint = Slate400,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Arquivar conversa") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Archive, contentDescription = null, tint = RoyalBlue)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onArchive()
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -483,7 +606,9 @@ fun HomeScreenPreview() {
         HomeScreen(
             onConversationSelected = {},
             onNavigateToContacts = {},
-            onNavigateToProfile = {}
+            onNavigateToProfile = {},
+            onNavigateToSearch = {},
+            onNavigateToArchived = {}
         )
     }
 }

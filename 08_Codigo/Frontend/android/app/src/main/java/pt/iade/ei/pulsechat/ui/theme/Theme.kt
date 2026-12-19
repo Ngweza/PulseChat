@@ -35,12 +35,12 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = RoyalBlueDark,
     secondary = RoyalBlueLight,
     onSecondary = Color.White,
-    background = PureWhite,
-    onBackground = Color(0xFF0F172A),
+    background = LightBg,
+    onBackground = Slate900,
     surface = PureWhite,
-    onSurface = Color(0xFF0F172A),
+    onSurface = Slate900,
     surfaceVariant = SoftGraySurface,
-    onSurfaceVariant = Color(0xFF64748B),
+    onSurfaceVariant = Slate500,
     error = ErrorRed,
     onError = Color.White
 )

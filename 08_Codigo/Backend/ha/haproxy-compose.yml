@@ -1,0 +1,14 @@
+services:
+  haproxy:
+    image: haproxy:3.0
+    container_name: pulsechat-ha-test-haproxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15439:5432"
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - pulsechat-ha-test-net
+networks:
+  pulsechat-ha-test-net:
+    external: true

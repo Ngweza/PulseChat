@@ -20,6 +20,7 @@ const authLimiter = rateLimit({
 function validateCredentials(req, res, next) {
   const { username, password } = req.body || {};
 
+
   if (
     typeof username !== 'string' ||
     typeof password !== 'string' ||
@@ -61,6 +62,12 @@ function createToken(user) {
 router.post('/register', authLimiter, validateCredentials, async (req, res) => {
   try {
     const { username, password } = req.credentials;
+
+   if (username.toLowerCase() === 'pulsebot') {
+  return res.status(403).json({
+    error: 'Esta conta está reservada ao agente.'
+    });
+  }
 
     const existingUser = await users.findByUsername(username);
 

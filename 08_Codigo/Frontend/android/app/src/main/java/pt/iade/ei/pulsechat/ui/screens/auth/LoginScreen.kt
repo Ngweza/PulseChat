@@ -16,9 +16,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import pt.iade.ei.pulsechat.data.network.AuthApi
+import pt.iade.ei.pulsechat.data.network.SessionManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -47,7 +49,7 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        containerColor = PureWhite,
+        containerColor = LightBg,
         modifier = modifier
     ) { paddingValues ->
         Box(
@@ -55,44 +57,51 @@ fun LoginScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.Center),
-                horizontalAlignment = Alignment.Start
+                    .widthIn(max = 440.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Topo esquerdo: Quadrado arredondado azul com símbolo de chat
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Logótipo/ícone da app num contentor arredondado (20.dp) com gradiente azul
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(RoyalBlue),
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(RoyalBlueLight, RoyalBlueDark)
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChatBubble,
-                        contentDescription = null,
+                        contentDescription = "PulseChat Logo",
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Título e Subtítulo
+                // Título e Subtítulo centrados
                 Text(
-                    text = "Bem-vindo de volta",
-                    fontSize = 26.sp,
+                    text = "PulseChat",
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    color = Slate900
                 )
 
                 Text(
-                    text = "Inicie sessão na sua conta PulseChat",
+                    text = "Inicie sessão na sua conta para continuar",
                     fontSize = 14.sp,
-                    color = Color(0xFF64748B),
+                    color = Slate500,
                     modifier = Modifier.padding(top = 4.dp, bottom = 28.dp)
                 )
 
@@ -103,12 +112,12 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 16.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
                             text = success,
                             color = RoyalBlueDark,
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(14.dp),
                             fontSize = 13.sp
                         )
                     }
@@ -121,113 +130,122 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 16.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
                             text = error,
                             color = ErrorRed,
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(14.dp),
                             fontSize = 13.sp
                         )
                     }
                 }
 
-                // Field Label 1
-                Text(
-                    text = "Nome de utilizador",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF334155),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-
-                OutlinedTextField(
-                    value = emailOrUsername,
-                    onValueChange = {
-                        emailOrUsername = it
-                        errorMessage = null
-                    },
-                    placeholder = { Text("joão", color = Color(0xFF94A3B8)) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = RoyalBlue)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = RoyalBlue,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    // Label 1
+                    Text(
+                        text = "Nome de utilizador",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate700,
+                        modifier = Modifier.padding(bottom = 6.dp)
                     )
-                )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                    OutlinedTextField(
+                        value = emailOrUsername,
+                        onValueChange = {
+                            emailOrUsername = it
+                            errorMessage = null
+                        },
+                        placeholder = { Text("utilizador", color = Slate400) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = RoyalBlue)
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = PureWhite,
+                            unfocusedContainerColor = PureWhite,
+                            focusedBorderColor = RoyalBlue,
+                            unfocusedBorderColor = Slate200
+                        )
+                    )
 
-                // Field Label 2
-                Text(
-                    text = "Palavra-passe",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF334155),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
+                    Spacer(modifier = Modifier.height(18.dp))
 
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                    },
-                    placeholder = { Text("••••••••", color = Color(0xFF94A3B8)) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = RoyalBlue)
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (passwordVisible) "Ocultar" else "Mostrar",
-                                tint = Color(0xFF64748B)
+                    // Label 2
+                    Text(
+                        text = "Palavra-passe",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate700,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            errorMessage = null
+                        },
+                        placeholder = { Text("••••••••", color = Slate400) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = RoyalBlue)
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (passwordVisible) "Ocultar" else "Mostrar",
+                                    tint = Slate500
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = PureWhite,
+                            unfocusedContainerColor = PureWhite,
+                            focusedBorderColor = RoyalBlue,
+                            unfocusedBorderColor = Slate200
+                        )
+                    )
+
+                    // Esqueceu-se da palavra-passe link
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showForgotPasswordDialog = true }) {
+                            Text(
+                                text = "Esqueceu-se da palavra-passe?",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RoyalBlue
                             )
                         }
-                    },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = RoyalBlue,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
-                    )
-                )
-
-                // Link alinhado à direita
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { showForgotPasswordDialog = true }) {
-                        Text(
-                            text = "Esqueceu-se da palavra-passe?",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RoyalBlue
-                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Botão principal Azul Royal
+                // Botão principal alto (52.dp) com cantos a 14.dp
                 Button(
                     onClick = {
                         if (emailOrUsername.isBlank() || password.isBlank()) {
@@ -245,6 +263,8 @@ fun LoginScreen(
                             )
 
                             if (result.token != null) {
+                                SessionManager.userId = result.userId
+                                SessionManager.username = result.username
                                 onLoginSuccess(result.token)
                             } else {
                                 errorMessage = result.error ?: "Erro ao iniciar sessão."
@@ -252,6 +272,14 @@ fun LoginScreen(
                             }
                         }
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RoyalBlue,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
@@ -279,7 +307,7 @@ fun LoginScreen(
                     Text(
                         text = "Ainda não tem conta? ",
                         fontSize = 14.sp,
-                        color = Color(0xFF64748B)
+                        color = Slate500
                     )
                     TextButton(
                         onClick = onNavigateToRegister,
@@ -293,6 +321,8 @@ fun LoginScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
@@ -331,7 +361,7 @@ fun ForgotPasswordDialog(
                 Text(
                     text = "Introduza o seu e-mail para receber o link de reposição.",
                     fontSize = 13.sp,
-                    color = Color(0xFF64748B),
+                    color = Slate500,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
@@ -353,7 +383,7 @@ fun ForgotPasswordDialog(
                     label = { Text("E-mail") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
         },

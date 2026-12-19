@@ -1,0 +1,13 @@
+services:
+  pg17a:
+    command: ["/bin/sh", "/start-spilo.sh"]
+    volumes:
+      - ./start-spilo.sh:/start-spilo.sh:ro
+      - ./certs/pg17a.crt:/tls/server.crt:ro
+      - ./certs/pg17a.key:/tls/server.key:ro
+  pg17b:
+    command: ["/bin/sh", "/start-spilo.sh"]
+    volumes:
+      - ./start-spilo.sh:/start-spilo.sh:ro
+      - ./certs/pg17b.crt:/tls/server.crt:ro
+      - ./certs/pg17b.key:/tls/server.key:ro

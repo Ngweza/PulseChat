@@ -9,6 +9,9 @@ const { configureSockets } = require('./sockets');
 const app = require('./app');
 const { pool } = require('./config/database');
 const { pubClient, subClient, connectRedis } = require('./config/redis');
+const typingService = require('./sockets/typing.service');
+const presenceService = require('./sockets/presence.service');
+const { cleanupAbandonedTemporaryFiles } = require('./middleware/attachment-upload');
 
 const PORT = Number(process.env.PORT || 3000);
 const server = http.createServer(app);
@@ -17,7 +20,12 @@ const io = new Server(server, {
   cors: {
     origin: process.env.CORS_ORIGIN || '*',
   },
+
+  pingInterval: 5000,
+  pingTimeout: 5000,
 });
+
+app.set('io', io);
 
 async function start() {
   try {
@@ -28,6 +36,14 @@ async function start() {
     io.adapter(createAdapter(pubClient, subClient));
     configureSockets(io);
     console.log('Redis ligado; adaptador Socket.IO configurado.');
+
+    try {
+      const removed = await cleanupAbandonedTemporaryFiles();
+      console.log(`Limpeza de anexos temporários concluída: ${removed} ficheiro(s) removido(s).`);
+    } catch (cleanupError) {
+      console.error('Aviso: não foi possível limpar anexos temporários abandonados:', cleanupError.message);
+    }
+
 
     server.listen(PORT, '0.0.0.0', () => {
       console.log(`Backend a escutar na porta ${PORT}.`);
@@ -44,6 +60,8 @@ async function start() {
 }
 
 async function shutdown() {
+  await presenceService.stopPresenceSweeper();
+  await typingService.stopTypingSweeper();
   io.close();
   await Promise.allSettled([
     pool.end(),

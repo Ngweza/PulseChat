@@ -8,5 +8,6 @@ data class Contact(
     val isOnline: Boolean = false,
     val statusMessage: String = "",
     val fullName: String = name,
-    val email: String = ""
+    val email: String = "",
+    val roomId: String? = null
 )

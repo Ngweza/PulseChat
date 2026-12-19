@@ -2,11 +2,15 @@
 package pt.iade.ei.pulsechat.data.network
 
 import io.socket.client.IO
+import io.socket.client.Ack
 import io.socket.client.Socket
 import io.socket.engineio.client.transports.WebSocket
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import org.json.JSONObject
 
 enum class ConnectionStatus {
@@ -27,10 +31,13 @@ class PulseWebSocketClient(
         _connectionStatus.asStateFlow()
 
     private val _incomingMessages =
-        MutableStateFlow<String?>(null)
+        MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 256)
 
-    val incomingMessages: StateFlow<String?> =
-        _incomingMessages.asStateFlow()
+    val incomingMessages: SharedFlow<Pair<String, String>> =
+        _incomingMessages.asSharedFlow()
+
+    private val _conversationEvents = MutableSharedFlow<Triple<String, String, String>>(extraBufferCapacity = 64)
+    val conversationEvents: SharedFlow<Triple<String, String, String>> = _conversationEvents.asSharedFlow()
 
     private val _serverInstance = MutableStateFlow<String?>(null)
 
@@ -38,7 +45,7 @@ class PulseWebSocketClient(
         _serverInstance.asStateFlow()
 
     fun connect() {
-        if (socket?.connected() == true) return
+        if (socket != null) return
 
         val token = SessionManager.token
 
@@ -75,10 +82,20 @@ class PulseWebSocketClient(
 
             socket?.on("new_message") { args ->
                 val message = args.firstOrNull()?.toString()
-                if (message != null) {
-                    _incomingMessages.value = message
+                if (message != null && SessionManager.token == token) {
+                    _incomingMessages.tryEmit(token to message)
                 }
             }
+            listOf("conversation_request_received", "conversation_request_accepted", "conversation_request_rejected").forEach { event ->
+                socket?.on(event) { args ->
+                    android.util.Log.d("PulseSocket", "Evento recebido: $event")
+                    val payload = args.firstOrNull()?.toString()
+                    if (payload != null && SessionManager.token == token) {
+                        _conversationEvents.tryEmit(Triple(token, event, payload))
+                    }
+                }
+            }
+
             socket?.on("server_info") { args ->
                 val info = args.firstOrNull() as? JSONObject
                 _serverInstance.value = info?.optString("instance")
@@ -113,10 +130,33 @@ class PulseWebSocketClient(
         return true
     }
 
+    fun sendMessageWithAck(roomId: String, content: String, onResult: (JSONObject) -> Unit) {
+        val activeSocket = socket
+        if (activeSocket?.connected() != true) {
+            onResult(JSONObject().put("ok", false).put("error", "Sem ligação ao servidor."))
+            return
+        }
+        val payload = JSONObject().put("roomId", roomId).put("content", content)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val timeout = Runnable {
+            if (completed.compareAndSet(false, true)) onResult(JSONObject().put("ok", false).put("uncertain", true).put("error", "Envio ainda não confirmado pelo servidor."))
+        }
+        handler.postDelayed(timeout, 10000L)
+        activeSocket.emit("send_message", payload, Ack { args ->
+            if (!completed.compareAndSet(false, true)) return@Ack
+            handler.removeCallbacks(timeout)
+            val result = args.firstOrNull() as? JSONObject ?: JSONObject().put("ok", false).put("uncertain", true).put("error", "Confirmação inválida.")
+            handler.post { onResult(result) }
+        })
+    }
+
     fun disconnect() {
+        socket?.off()
         socket?.disconnect()
         socket?.close()
         socket = null
+        _serverInstance.value = null
 
         _connectionStatus.value = ConnectionStatus.OFFLINE
     }
